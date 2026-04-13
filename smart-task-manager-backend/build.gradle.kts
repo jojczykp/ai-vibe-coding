@@ -1,0 +1,169 @@
+import java.io.File
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    kotlin("jvm") version "2.3.0"
+    kotlin("plugin.serialization") version "2.3.0"
+    id("io.ktor.plugin") version "3.4.0"
+    id("org.flywaydb.flyway") version "10.21.0"
+    jacoco
+}
+
+group = "org.alterbit"
+version = "1.0.0"
+
+application {
+    mainClass.set("org.alterbit.smarttasks.ApplicationKt")
+    applicationDefaultJvmArgs = listOf("-Dio.ktor.development=${properties["io.ktor.development"] ?: "false"}")
+}
+
+kotlin {
+    jvmToolchain(25)
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+val ktorVersion = "3.4.0"
+val exposedVersion = "0.61.0"
+val kotestVersion = "6.1.0"
+val testcontainersVersion = "2.0.4"
+val koinVersion = "4.0.0"
+
+dependencies {
+    // Ktor server
+    implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-netty-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-content-negotiation-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-auth-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-auth-jwt-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-status-pages-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-call-logging-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-server-request-validation:$ktorVersion")
+
+    // Ktor client (for AI API calls)
+    implementation("io.ktor:ktor-client-core-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-client-cio-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-client-content-negotiation-jvm:$ktorVersion")
+
+    // Serialization
+    implementation("io.ktor:ktor-serialization-kotlinx-json-jvm:$ktorVersion")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
+
+    // Exposed ORM
+    implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-dao:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-java-time:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-json:$exposedVersion")
+
+    // Database
+    implementation("org.postgresql:postgresql:42.7.4")
+    implementation("com.zaxxer:HikariCP:6.2.1")
+
+    // Flyway
+    implementation("org.flywaydb:flyway-core:10.21.0")
+    implementation("org.flywaydb:flyway-database-postgresql:10.21.0")
+
+    // Koin DI
+    implementation("io.insert-koin:koin-ktor:$koinVersion")
+    implementation("io.insert-koin:koin-logger-slf4j:$koinVersion")
+
+    // Password hashing
+    implementation("org.mindrot:jbcrypt:0.4")
+
+    // Logging
+    implementation("ch.qos.logback:logback-classic:1.5.18")
+
+    // Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
+
+    // Testing — Kotest
+    testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
+    testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
+    testImplementation("io.kotest:kotest-property:$kotestVersion")
+
+    // Testing — Ktor test host
+    testImplementation("io.ktor:ktor-server-test-host-jvm:$ktorVersion")
+
+    // Testing — Testcontainers
+    testImplementation("org.testcontainers:testcontainers:1.21.3")
+    testImplementation("org.testcontainers:postgresql:1.21.3")
+    testImplementation("org.testcontainers:junit-jupiter:1.21.3")
+    // docker-java-core needed for custom DockerClientProviderStrategy
+    testImplementation("com.github.docker-java:docker-java-core:3.4.2")
+    testImplementation("com.github.docker-java:docker-java-transport-zerodep:3.4.2")
+
+    // Testing — Mockk
+    testImplementation("io.mockk:mockk:1.13.14")
+
+    // Testing — Koin test
+    testImplementation("io.insert-koin:koin-test:$koinVersion")
+}
+
+// Separate source set for integration tests
+sourceSets {
+    create("integrationTest") {
+        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/integration")
+        resources.srcDir("src/test/resources")
+        compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+val dockerSocket = System.getenv("DOCKER_SOCKET")
+    ?: listOf(
+        "${System.getProperty("user.home")}/Library/Containers/com.docker.docker/Data/docker.raw.sock",
+        "${System.getProperty("user.home")}/.docker/run/docker.sock",
+        "${System.getProperty("user.home")}/.colima/docker.sock",
+        "/var/run/docker.sock",
+    ).firstOrNull { File(it).exists() } ?: "/var/run/docker.sock"
+
+val dockerHost = System.getenv("DOCKER_HOST") ?: "unix://$dockerSocket"
+
+val integrationTest by tasks.registering(Test::class) {
+    description = "Runs integration tests."
+    group = "verification"
+    testClassesDirs = sourceSets["integrationTest"].output.classesDirs
+    classpath = sourceSets["integrationTest"].runtimeClasspath
+    useJUnitPlatform()
+    shouldRunAfter(tasks.test)
+    environment("DOCKER_HOST", dockerHost)
+    environment("TESTCONTAINERS_RYUK_DISABLED", "true")
+    environment("DOCKER_API_VERSION", "1.41")
+    jvmArgs(
+        "-Dtestcontainers.reuse.enable=false",
+        "-DDOCKER_HOST=$dockerHost",
+        "-DDOCKER_API_VERSION=1.41",
+    )
+}
+
+tasks.test {
+    useJUnitPlatform()
+    exclude("**/integration/**")
+    environment("DOCKER_HOST", dockerHost)
+}
+
+tasks.check {
+    dependsOn(integrationTest)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+flyway {
+    url = System.getenv("DB_URL") ?: "jdbc:postgresql://localhost:5432/smart_tasks"
+    user = System.getenv("DB_USER") ?: "tasks_user"
+    password = System.getenv("DB_PASSWORD") ?: "tasks_pass"
+    locations = arrayOf("classpath:db/migration")
+}
+
