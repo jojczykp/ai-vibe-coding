@@ -108,14 +108,14 @@ automatically.
 ./gradlew integrationTest
 ```
 
-**End-to-end tests** (included in integrationTest — starts a real Ktor server + PostgreSQL):
+**End-to-end tests** (requires Docker — starts a real Ktor server + PostgreSQL):
 ```bash
-./gradlew integrationTest --tests "*.e2e.*"
+./gradlew e2eTest
 ```
 
 **All tests with coverage report:**
 ```bash
-./gradlew test integrationTest jacocoTestReport
+./gradlew test integrationTest e2eTest jacocoTestReport
 ```
 Coverage report is generated at `build/reports/jacoco/jacocoTestReport/html/index.html`.
 

@@ -125,7 +125,10 @@ dependencies {
     testImplementation("io.rest-assured:kotlin-extensions:5.5.0")
 }
 
-// Separate source set for integration tests
+// Three explicit source sets so IntelliJ shows three distinct blue test roots:
+//   test            → src/test/kotlin/.../unit         (./gradlew test)
+//   integrationTest → src/test/kotlin/.../integration  (./gradlew integrationTest)
+//   e2eTest         → src/test/kotlin/.../e2e          (./gradlew e2eTest)
 sourceSets {
     // Narrow the default test source set to the unit/ sub-folder so that IntelliJ
     // marks it as a blue test root — exactly as it does for integrationTest below.
@@ -135,9 +138,14 @@ sourceSets {
     }
     create("integrationTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/integration")
-        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/e2e")
         resources.srcDir("src/test/resources")
         compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
+        runtimeClasspath += output + compileClasspath
+    }
+    create("e2eTest") {
+        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/e2e")
+        resources.srcDir("src/test/resources")
+        compileClasspath += sourceSets["main"].output + sourceSets["integrationTest"].output + configurations["testRuntimeClasspath"]
         runtimeClasspath += output + compileClasspath
     }
 }
@@ -173,6 +181,27 @@ val integrationTest by tasks.registering(Test::class) {
     }
 }
 
+val e2eTest = task<Test>("e2eTest") {
+    description = "Runs end-to-end tests."
+    group = "verification"
+    testClassesDirs = sourceSets["e2eTest"].output.classesDirs
+    classpath = sourceSets["e2eTest"].runtimeClasspath
+    useJUnitPlatform()
+    shouldRunAfter("integrationTest")
+    environment("DOCKER_HOST", dockerHost)
+    environment("TESTCONTAINERS_RYUK_DISABLED", "true")
+    environment("DOCKER_API_VERSION", "1.41")
+    jvmArgs(
+        "-Dtestcontainers.reuse.enable=false",
+        "-DDOCKER_HOST=$dockerHost",
+        "-DDOCKER_API_VERSION=1.41",
+    )
+    extensions.configure(JacocoTaskExtension::class) {
+        isEnabled = true
+        destinationFile = layout.buildDirectory.file("jacoco/e2eTest.exec").get().asFile
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
     exclude("**/integration/**")
@@ -190,15 +219,16 @@ tasks.test {
 }
 
 tasks.check {
-    dependsOn(integrationTest)
+    dependsOn(integrationTest, e2eTest)
 }
 
 tasks.jacocoTestReport {
-    dependsOn(tasks.test, integrationTest)
+    dependsOn(tasks.test, integrationTest, e2eTest)
     executionData.setFrom(
         fileTree(layout.buildDirectory).include(
             "jacoco/test.exec",
             "jacoco/integrationTest.exec",
+            "jacoco/e2eTest.exec",
         )
     )
     // Exclude infrastructure classes that can only be exercised against a live database
