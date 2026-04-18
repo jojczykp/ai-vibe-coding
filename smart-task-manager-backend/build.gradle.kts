@@ -127,6 +127,12 @@ dependencies {
 
 // Separate source set for integration tests
 sourceSets {
+    // Narrow the default test source set to the unit/ sub-folder so that IntelliJ
+    // marks it as a blue test root — exactly as it does for integrationTest below.
+    named("test") {
+        kotlin.setSrcDirs(listOf("src/test/kotlin/org/alterbit/smarttasks/unit"))
+        resources.setSrcDirs(listOf("src/test/resources"))
+    }
     create("integrationTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/integration")
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/e2e")
