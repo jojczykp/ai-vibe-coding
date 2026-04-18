@@ -18,15 +18,15 @@ cd smart-task-manager
 
 # 1. Create your local environment file
 cp .env.example .env
-# Edit .env — fill in DB_USER, DB_PASSWORD, JWT_SECRET, AI_API_KEY (all required)
+# Edit .env — fill in JWT_SECRET and AI_API_KEY (all other defaults are pre-filled)
 
 # 2. Start a local PostgreSQL instance
-docker run --name smart-tasks-db \
+docker run -d --name smart-tasks-db \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=smart_tasks \
-  -e POSTGRES_USER=tasks_user \
-  -e POSTGRES_PASSWORD=tasks_pass \
   -p 5432:5432 \
-  -d postgres:16
+  postgres:16
 
 # 3. Apply database migrations
 export $(grep -v '^#' .env | xargs)
