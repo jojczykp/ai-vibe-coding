@@ -4,9 +4,9 @@ import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import org.alterbit.smarttasks.domain.exception.UserNotFoundException
 import org.alterbit.smarttasks.dto.UpdateUserRequest
 import org.alterbit.smarttasks.dto.UserResponse
-import org.alterbit.smarttasks.plugins.NotFoundException
 import org.alterbit.smarttasks.plugins.userId
 import org.alterbit.smarttasks.service.UserService
 import org.koin.ktor.ext.inject
@@ -17,7 +17,7 @@ fun Route.userRoutes() {
     route("/users/me") {
         get {
             val user = userService.getById(call.userId())
-                ?: throw NotFoundException("User not found")
+                ?: throw UserNotFoundException()
             call.respond(
                 UserResponse(
                     id = user.id.toString(),
@@ -33,7 +33,7 @@ fun Route.userRoutes() {
         put {
             val req = call.receive<UpdateUserRequest>()
             val user = userService.update(call.userId(), req.displayName)
-                ?: throw NotFoundException("User not found")
+                ?: throw UserNotFoundException()
             call.respond(
                 UserResponse(
                     id = user.id.toString(),

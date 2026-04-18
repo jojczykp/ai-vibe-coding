@@ -36,7 +36,7 @@ interface TaskRepository {
         id: UUID, userId: UUID, categoryId: UUID?, title: String?, description: String?,
         status: TaskStatus?, priority: TaskPriority?, dueDate: LocalDate?,
     ): Task?
-    suspend fun updateAiScore(id: UUID, score: Double): Boolean
+    suspend fun updateAiScore(id: UUID, userId: UUID, score: Double): Boolean
     suspend fun delete(id: UUID, userId: UUID): Boolean
 }
 

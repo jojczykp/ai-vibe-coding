@@ -2,6 +2,27 @@ package org.alterbit.smarttasks.config
 
 import io.ktor.server.application.*
 
+/**
+ * Application configuration loaded from HOCON (`application.conf`) with environment-variable
+ * overrides via `${?VAR_NAME}` substitution.
+ *
+ * Construct via [loadAppConfig] — do not instantiate directly.
+ *
+ * **Required environment variables** (no default; application throws at startup if missing):
+ * - `JWT_SECRET` — HMAC-256 signing secret
+ * - `DB_USER` — PostgreSQL username
+ * - `DB_PASSWORD` — PostgreSQL password
+ * - `AI_API_KEY` — Bearer token for the AI provider
+ *
+ * **Optional environment variables** (fall back to the values in `application.conf`):
+ * - `PORT` — server port (default `8080`)
+ * - `JWT_ISSUER` — JWT `iss` claim (default `smart-task-manager`)
+ * - `JWT_AUDIENCE` — JWT `aud` claim (default `smart-task-manager-users`)
+ * - `JWT_EXPIRY_SECONDS` — token lifetime in seconds (default `86400`)
+ * - `DB_URL` — JDBC connection string (default `jdbc:postgresql://localhost:5432/smart_tasks`)
+ * - `AI_API_URL` — AI provider base URL (default `https://api.openai.com/v1`)
+ * - `AI_MODEL` — model identifier (default `gpt-4o`)
+ */
 data class AppConfig(
     val jwt: JwtConfig,
     val database: DatabaseConfig,

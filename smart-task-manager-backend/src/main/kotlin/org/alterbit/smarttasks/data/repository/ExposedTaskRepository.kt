@@ -94,8 +94,8 @@ class ExposedTaskRepository : TaskRepository {
         if (updated == 0) null else TasksTable.selectAll().where { TasksTable.id eq id }.single().toTask()
     }
 
-    override suspend fun updateAiScore(id: UUID, score: Double): Boolean = newSuspendedTransaction {
-        TasksTable.update({ TasksTable.id eq id }) {
+    override suspend fun updateAiScore(id: UUID, userId: UUID, score: Double): Boolean = newSuspendedTransaction {
+        TasksTable.update({ (TasksTable.id eq id) and (TasksTable.userId eq userId) }) {
             it[aiPriorityScore] = score
             it[updatedAt] = Instant.now()
         } > 0

@@ -1,16 +1,13 @@
 package org.alterbit.smarttasks.service
 
-import io.ktor.client.*
-import io.ktor.client.call.*
-import io.ktor.client.request.*
-import io.ktor.http.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.alterbit.smarttasks.config.AiConfig
+import org.alterbit.smarttasks.data.ai.OpenAiProviderClient
+import org.alterbit.smarttasks.domain.client.AiProviderClient
+import org.alterbit.smarttasks.domain.exception.RateLimitExceededException
 import org.alterbit.smarttasks.domain.model.AiPrioritizationLog
 import org.alterbit.smarttasks.domain.model.Task
 import org.alterbit.smarttasks.domain.repository.AiLogRepository
@@ -21,16 +18,35 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** Duration of the sliding window used for per-user AI call rate limiting, in seconds. */
+const val RATE_LIMIT_WINDOW_SECONDS = 60L
+
 class AiPrioritizationService(
     private val taskRepository: TaskRepository,
     private val aiLogRepository: AiLogRepository,
-    private val httpClient: HttpClient,
+    private val aiClient: AiProviderClient,
     private val aiConfig: AiConfig,
+    private val scope: CoroutineScope,
 ) {
     private val log = LoggerFactory.getLogger(AiPrioritizationService::class.java)
     private val rateLimitWindows = ConcurrentHashMap<UUID, ArrayDeque<Instant>>()
-    private val scope = CoroutineScope(Dispatchers.IO)
 
+    /**
+     * Enqueues AI prioritization for a single task in a fire-and-forget coroutine.
+     *
+     * The rate limit is checked synchronously before the coroutine is launched, so
+     * [RateLimitExceededException] is thrown on the calling thread if the limit is exceeded.
+     * If the rate limit is not exceeded, this function returns immediately — the AI provider call
+     * and the subsequent [TaskRepository.updateAiScore] happen in a background coroutine on [scope].
+     *
+     * If the task is deleted between enqueueing and execution, or if the AI provider call fails,
+     * the failure is logged and the task's [org.alterbit.smarttasks.domain.model.Task.aiPriorityScore]
+     * is left unchanged.
+     *
+     * @param taskId The UUID of the task to score.
+     * @param userId The authenticated user; used to scope the DB lookup and the rate-limit counter.
+     * @throws RateLimitExceededException if the user has exceeded the configured AI call rate limit.
+     */
     fun enqueueTask(taskId: UUID, userId: UUID) {
         checkRateLimit(userId)
         scope.launch {
@@ -39,117 +55,94 @@ class AiPrioritizationService(
                     log.warn("Task $taskId not found for AI prioritization")
                     return@launch
                 }
-                prioritize(task, userId)
+                prioritize(listOf(task), userId)
             } catch (e: Exception) {
                 log.error("AI prioritization failed for task $taskId", e)
             }
         }
     }
 
+    /**
+     * Enqueues AI prioritization for a batch of tasks in a fire-and-forget coroutine.
+     *
+     * The rate limit is checked synchronously before the coroutine is launched. If the limit is
+     * not exceeded, this function returns immediately with the number of tasks that were passed in.
+     * The return value reflects the number of tasks **enqueued**, not the number of tasks that will
+     * ultimately be scored — scoring may fail for individual tasks without affecting others in the
+     * batch.
+     *
+     * Failures during the batch execution are logged and silently dropped; no partial result is
+     * reported back to the caller.
+     *
+     * @param tasks The list of tasks to score; typically all non-archived tasks for [userId].
+     * @param userId The authenticated user; used to scope the rate-limit counter.
+     * @return The number of tasks passed in (i.e. `tasks.size`), regardless of scoring outcome.
+     * @throws RateLimitExceededException if the user has exceeded the configured AI call rate limit.
+     */
     fun enqueueAll(tasks: List<Task>, userId: UUID): Int {
         checkRateLimit(userId)
-        tasks.forEach { task ->
-            scope.launch {
-                try {
-                    prioritize(task, userId)
-                } catch (e: Exception) {
-                    log.error("AI prioritization failed for task ${task.id}", e)
-                }
+        scope.launch {
+            try {
+                prioritize(tasks, userId)
+            } catch (e: Exception) {
+                log.error("AI prioritization failed for batch of ${tasks.size} tasks", e)
             }
         }
         return tasks.size
     }
 
-    private suspend fun prioritize(task: Task, userId: UUID) {
-        val inputSnapshot = buildInputSnapshot(task)
-        val result = callAiProvider(inputSnapshot) ?: return
+    private suspend fun prioritize(tasks: List<Task>, userId: UUID) {
+        val results = aiClient.score(tasks, userId)
+        val taskMap = tasks.associateBy { it.id }
 
-        val clampedScore = result.score.coerceIn(0.0, 100.0)
-        taskRepository.updateAiScore(task.id, clampedScore)
-        aiLogRepository.save(
-            AiPrioritizationLog(
-                id = UUID.randomUUID(),
-                taskId = task.id,
-                userId = userId,
-                inputSnapshot = Json.encodeToString(inputSnapshot),
-                scoreOutput = clampedScore,
-                reasoning = result.reasoning,
-                modelVersion = aiConfig.model,
-                triggeredAt = Instant.now(),
+        for (result in results) {
+            val task = taskMap[result.taskId] ?: continue
+            val clampedScore = result.score.coerceIn(0.0, 100.0)
+            taskRepository.updateAiScore(task.id, userId, clampedScore)
+            aiLogRepository.save(
+                AiPrioritizationLog(
+                    id = UUID.randomUUID(),
+                    taskId = task.id,
+                    userId = userId,
+                    inputSnapshot = buildInputSnapshotJson(task),
+                    scoreOutput = clampedScore,
+                    reasoning = result.reasoning,
+                    modelVersion = aiConfig.model,
+                    triggeredAt = Instant.now(),
+                )
             )
-        )
-        log.info("Task ${task.id} scored $clampedScore by AI")
+            log.info("Task ${task.id} scored $clampedScore by AI")
+        }
     }
 
-    private suspend fun callAiProvider(input: AiInputSnapshot): AiScoreResult? {
-        return try {
-            val systemPrompt = """
-                You are a task prioritization assistant. Given a task's details, respond ONLY with a JSON object:
-                {"score": <float 0.0-100.0>, "reasoning": "<one sentence>"}
-                Higher score means higher priority.
-            """.trimIndent()
-
-            val userMessage = "Task: ${Json.encodeToString(input)}"
-
-            val response = httpClient.post("${aiConfig.apiUrl}/chat/completions") {
-                header(HttpHeaders.Authorization, "Bearer ${aiConfig.apiKey}")
-                contentType(ContentType.Application.Json)
-                setBody(
-                    mapOf(
-                        "model" to aiConfig.model,
-                        "messages" to listOf(
-                            mapOf("role" to "system", "content" to systemPrompt),
-                            mapOf("role" to "user", "content" to userMessage),
-                        ),
-                        "response_format" to mapOf("type" to "json_object"),
-                    )
-                )
-            }
-
-            val raw = response.body<Map<String, Any>>()
-            @Suppress("UNCHECKED_CAST")
-            val content = ((raw["choices"] as List<Map<String, Any>>)
-                .first()["message"] as Map<String, Any>)["content"] as String
-            Json.decodeFromString<AiScoreResult>(content)
-        } catch (e: Exception) {
-            log.warn("AI provider call failed: ${e.message}")
-            null
-        }
+    private fun buildInputSnapshotJson(task: Task): String {
+        val snapshot = OpenAiProviderClient.AiInputSnapshot(
+            title = task.title,
+            description = task.description,
+            priority = task.priority.name,
+            status = task.status.name,
+            daysUntilDue = task.dueDate?.let {
+                ChronoUnit.DAYS.between(
+                    Instant.now().atZone(java.time.ZoneOffset.UTC).toLocalDate(),
+                    it,
+                ).toInt()
+            },
+            taskAgeInDays = ChronoUnit.DAYS.between(task.createdAt, Instant.now()).toInt(),
+        )
+        return Json.encodeToString(snapshot)
     }
 
     private fun checkRateLimit(userId: UUID) {
         val now = Instant.now()
-        val windowStart = now.minus(60, ChronoUnit.SECONDS)
+        val windowStart = now.minus(RATE_LIMIT_WINDOW_SECONDS, ChronoUnit.SECONDS)
         val calls = rateLimitWindows.getOrPut(userId) { ArrayDeque() }
         calls.removeIf { it.isBefore(windowStart) }
-        check(calls.size < aiConfig.rateLimitPerMinute) {
-            "Rate limit exceeded: max ${aiConfig.rateLimitPerMinute} AI calls per minute"
+        if (calls.size >= aiConfig.rateLimitPerMinute) {
+            throw RateLimitExceededException(
+                "Rate limit exceeded: max ${aiConfig.rateLimitPerMinute} AI calls per minute"
+            )
         }
         calls.addLast(now)
     }
-
-    private fun buildInputSnapshot(task: Task) = AiInputSnapshot(
-        title = task.title,
-        description = task.description,
-        priority = task.priority.name,
-        status = task.status.name,
-        daysUntilDue = task.dueDate?.let {
-            ChronoUnit.DAYS.between(Instant.now().atZone(java.time.ZoneOffset.UTC).toLocalDate(), it).toInt()
-        },
-        taskAgeInDays = ChronoUnit.DAYS.between(task.createdAt, Instant.now()).toInt(),
-    )
-
-    @Serializable
-    data class AiInputSnapshot(
-        val title: String,
-        val description: String?,
-        val priority: String,
-        val status: String,
-        val daysUntilDue: Int?,
-        val taskAgeInDays: Int,
-    )
-
-    @Serializable
-    data class AiScoreResult(val score: Double, val reasoning: String)
 }
 

@@ -39,7 +39,7 @@ data class CategoryResponse(
 )
 
 @Serializable
-data class CategoryListResponse(val data: List<CategoryResponse>, val total: Int)
+data class CategoryListResponse(val data: List<CategoryResponse>, val total: Long)
 
 @Serializable
 data class CreateCategoryRequest(val name: String, val colorHex: String? = null)

@@ -1,8 +1,12 @@
 package org.alterbit.smarttasks.service
 
+import org.alterbit.smarttasks.domain.exception.CategoryAlreadyExistsException
+import org.alterbit.smarttasks.domain.exception.InvalidInputException
 import org.alterbit.smarttasks.domain.model.TaskCategory
 import org.alterbit.smarttasks.domain.repository.CategoryRepository
 import java.util.UUID
+
+private const val MAX_CATEGORY_NAME_LENGTH = 100
 
 class CategoryService(private val categoryRepository: CategoryRepository) {
 
@@ -13,16 +17,34 @@ class CategoryService(private val categoryRepository: CategoryRepository) {
         categoryRepository.findById(id, userId)
 
     suspend fun create(userId: UUID, name: String, colorHex: String?): TaskCategory {
-        require(name.isNotBlank()) { "Category name must not be blank" }
-        colorHex?.let { require(it.matches(Regex("^#[0-9A-Fa-f]{6}$"))) { "Invalid color hex format" } }
-        check(!categoryRepository.existsByNameAndUserId(name, userId)) { "Category name already exists" }
+        if (name.isBlank()) throw InvalidInputException("Category name must not be blank")
+        if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+            throw InvalidInputException("Category name must not exceed $MAX_CATEGORY_NAME_LENGTH characters")
+        }
+        colorHex?.let {
+            if (!it.matches(Regex("^#[0-9A-Fa-f]{6}$"))) {
+                throw InvalidInputException("Invalid color hex format")
+            }
+        }
+        if (categoryRepository.existsByNameAndUserId(name, userId)) {
+            throw CategoryAlreadyExistsException()
+        }
         return categoryRepository.create(userId, name, colorHex)
     }
 
     suspend fun update(id: UUID, userId: UUID, name: String, colorHex: String?): TaskCategory? {
-        require(name.isNotBlank()) { "Category name must not be blank" }
-        colorHex?.let { require(it.matches(Regex("^#[0-9A-Fa-f]{6}$"))) { "Invalid color hex format" } }
-        check(!categoryRepository.existsByNameAndUserId(name, userId, excludeId = id)) { "Category name already exists" }
+        if (name.isBlank()) throw InvalidInputException("Category name must not be blank")
+        if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+            throw InvalidInputException("Category name must not exceed $MAX_CATEGORY_NAME_LENGTH characters")
+        }
+        colorHex?.let {
+            if (!it.matches(Regex("^#[0-9A-Fa-f]{6}$"))) {
+                throw InvalidInputException("Invalid color hex format")
+            }
+        }
+        if (categoryRepository.existsByNameAndUserId(name, userId, excludeId = id)) {
+            throw CategoryAlreadyExistsException()
+        }
         return categoryRepository.update(id, userId, name, colorHex)
     }
 

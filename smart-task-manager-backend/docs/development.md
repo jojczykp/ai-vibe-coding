@@ -1,0 +1,231 @@
+# Development Guide
+
+How-to guide for developers joining the Smart Task Manager project.
+
+## Local Development Setup
+
+### 1. Install prerequisites
+
+- **JDK 25** — the build is configured with `jvmToolchain(25)`; any JDK 25 distribution works
+  (e.g. [Eclipse Temurin](https://adoptium.net/))
+- **Docker** — required for integration tests and the simplest way to run PostgreSQL locally
+- No other global tools are required; Gradle is invoked via the `./gradlew` wrapper
+
+### 2. Clone and configure
+
+```bash
+git clone https://github.com/your-org/smart-task-manager.git
+cd smart-task-manager
+cp .env.example .env
+```
+
+Open `.env` and fill in the required variables (all fields marked **Yes** in the
+[configuration table](../README.md#configuration)):
+
+- `JWT_SECRET` — at least 32 random characters
+- `DB_USER` / `DB_PASSWORD` — must match the PostgreSQL instance below
+- `AI_API_KEY` — your OpenAI (or compatible) API key
+
+### 3. Start a local PostgreSQL instance
+
+```bash
+docker run --name smart-tasks-db \
+  -e POSTGRES_DB=smart_tasks \
+  -e POSTGRES_USER=tasks_user \
+  -e POSTGRES_PASSWORD=tasks_pass \
+  -p 5432:5432 \
+  -d postgres:16
+```
+
+Update `DB_USER` and `DB_PASSWORD` in your `.env` to match if you changed the values above.
+
+### 4. Apply database migrations
+
+```bash
+export $(grep -v '^#' .env | xargs)
+./gradlew flywayMigrate
+```
+
+Flyway reads `DB_URL`, `DB_USER`, and `DB_PASSWORD` from the environment (configured in `build.gradle.kts`).
+Migrations live in `src/main/resources/db/migration/`.
+
+## Running the Application
+
+```bash
+export $(grep -v '^#' .env | xargs)
+./gradlew run
+```
+
+The server starts on `http://localhost:8080` by default. To use a different port, set `PORT` in `.env`.
+
+To run with hot reload during development:
+
+```bash
+./gradlew run -t
+```
+
+## Running Tests
+
+```bash
+./gradlew test                  # unit tests — no Docker required
+./gradlew integrationTest       # integration tests — Docker must be running
+./gradlew check                 # unit + integration + all other checks
+./gradlew jacocoTestReport      # combined coverage report → build/reports/jacoco/
+```
+
+> Integration tests use Testcontainers to start a throwaway PostgreSQL container automatically.
+> You do not need to configure any database for integration tests — they are fully self-contained.
+
+Test locations:
+
+```
+src/test/kotlin/org/alterbit/smarttasks/
+├── unit/           # Kotest FunSpec / BehaviorSpec with Mockk
+└── integration/    # Kotest FunSpec with Testcontainers and real PostgreSQL
+```
+
+## How to Add a New Feature
+
+Follow the layer order from bottom to top. Never skip a layer.
+
+### Step 1 — Domain model
+
+Add a new data class to `domain/model/` if the feature introduces a new concept. Use `data class` for
+value objects. Add enums alongside the model file.
+
+### Step 2 — Domain repository interface
+
+If the feature reads or writes to the database, add or extend the appropriate interface in
+`domain/repository/`. Use `suspend fun` for all methods that perform I/O.
+
+### Step 3 — Domain exception (if needed)
+
+If the feature can fail in a domain-specific way, add a typed exception class to
+`domain/exception/DomainExceptions.kt`. See [How to Add a New Domain Exception](#how-to-add-a-new-domain-exception).
+
+### Step 4 — Exposed table (if a new table is needed)
+
+Add an `object` extending `Table` or `UUIDTable` to `data/table/`. Add a Flyway migration — see
+[How to Write a Flyway Migration](#how-to-write-a-flyway-migration).
+
+### Step 5 — Repository implementation
+
+Add or extend the `Exposed*Repository` in `data/repository/`. Wrap all DB access in
+`newSuspendedTransaction { }`. Never expose `ResultRow` or Exposed DSL types outside this package.
+
+### Step 6 — Service
+
+Add or extend the service in `service/`. Services depend on domain interfaces, not concrete
+implementations. Input validation goes here (throw `InvalidInputException` for bad input). The service
+must receive `userId` from the route layer and scope all queries by it.
+
+### Step 7 — Route handler
+
+Add or extend the route handler in `routes/`. Route handlers must:
+- Parse the request body with `call.receive<T>()`
+- Extract `userId` with `call.userId()` (never from the request body)
+- Delegate all logic to a service
+- Respond with `call.respond()`
+- Not catch exceptions — let `StatusPages` handle them
+
+### Step 8 — Register new exception in StatusPages (if added)
+
+Map the new exception to an HTTP status code in `plugins/StatusPages.kt`.
+
+### Step 9 — Wire in DependencyInjection (if new service or repository)
+
+Register new singletons in `plugins/DependencyInjection.kt`.
+
+### Step 10 — Tests
+
+- Unit test every service method in `src/test/kotlin/.../unit/`
+- Integration test every repository method in `src/test/kotlin/.../integration/`
+- Test method names must describe behaviour: `"should return 404 when task not found"`
+
+## How to Write a Flyway Migration
+
+1. Create a new `.sql` file in `src/main/resources/db/migration/` following the naming convention:
+
+   ```
+   V{n}__{description_with_underscores}.sql
+   ```
+
+   Example: `V5__add_task_tags.sql`
+
+2. Write plain SQL. Flyway applies migrations in version order and tracks applied versions in the
+   `flyway_schema_history` table.
+
+3. **Never alter or delete an existing migration file.** Once a migration has been applied, it must
+   not change. If you need to correct a mistake, write a new migration.
+
+4. Apply the migration locally:
+
+   ```bash
+   export $(grep -v '^#' .env | xargs)
+   ./gradlew flywayMigrate
+   ```
+
+5. Integration tests run `flywayMigrate` automatically via `DatabaseFactory.init()`.
+
+## How to Add a New Domain Exception
+
+1. Open `src/main/kotlin/org/alterbit/smarttasks/domain/exception/DomainExceptions.kt`.
+
+2. Add a new exception class with a KDoc comment explaining which HTTP status it maps to:
+
+   ```kotlin
+   /** Thrown when a tag is not found. Maps to HTTP 404. */
+   class TagNotFoundException(message: String = "Tag not found") : RuntimeException(message)
+   ```
+
+3. Add the handler in `plugins/StatusPages.kt`:
+
+   ```kotlin
+   exception<TagNotFoundException> { call, cause ->
+       call.respond(HttpStatusCode.NotFound, error("NOT_FOUND", cause.message ?: "Tag not found"))
+   }
+   ```
+
+4. Throw the exception from the appropriate service or route handler. Do not catch it — let
+   `StatusPages` handle it.
+
+## Troubleshooting
+
+### `integrationTest` fails immediately with "Docker not found" or connection refused
+
+Docker must be running before you invoke `./gradlew integrationTest`. Start Docker Desktop (macOS/Windows)
+or the Docker daemon (Linux) and retry.
+
+If you use a non-standard Docker socket location, set the `DOCKER_SOCKET` environment variable before
+running Gradle:
+
+```bash
+DOCKER_SOCKET=/home/user/.docker/run/docker.sock ./gradlew integrationTest
+```
+
+### Application crashes at startup with `ApplicationConfigurationException`
+
+`JWT_SECRET`, `DB_USER`, `DB_PASSWORD`, or `AI_API_KEY` is missing from the environment. The HOCON
+config uses `${?VAR}` substitution for these variables and has no fallback. Make sure you have exported
+the variables from your `.env` file:
+
+```bash
+export $(grep -v '^#' .env | xargs)
+./gradlew run
+```
+
+### `flywayMigrate` fails with "Unable to obtain connection"
+
+The PostgreSQL container is not running, or `DB_URL` / `DB_USER` / `DB_PASSWORD` do not match the
+running instance. Verify the container is up:
+
+```bash
+docker ps | grep smart-tasks-db
+```
+
+### Unit tests fail with ByteBuddy / MockK errors on JVM 25
+
+The build already sets `-Dnet.bytebuddy.experimental=true` and attaches the `byte-buddy-agent` for
+JVM 25 compatibility. If tests fail with `IllegalAccessException` or ByteBuddy errors, ensure you are
+running `./gradlew test` through the Gradle wrapper and not invoking the test runner directly with an
+unsupported JVM.
