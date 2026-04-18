@@ -38,7 +38,7 @@ Once the server is running, open **http://localhost:8080/swagger** and follow th
 ### 1 — Register a user
 Open `POST /auth/register` → **Try it out**, paste the body below, then **Execute** (expect `201`):
 ```json
-{ "email": "demo@example.com", "password": "secret123", "displayName": "Demo User" }
+{ "email": "alice@example.com", "password": "s3cr3tpass", "displayName": "Alice" }
 ```
 
 ### 2 — Log in and get your JWT
@@ -52,14 +52,14 @@ Paste your token into the `BearerAuth` field (no `Bearer` prefix) → **Authoriz
 ### 4 — Create a category
 Open `POST /categories` → **Try it out**:
 ```json
-{ "name": "Work" }
+{ "name": "Work", "colorHex": "#FF5733" }
 ```
 Copy the returned `id`.
 
 ### 5 — Create a task
 Open `POST /tasks` → **Try it out**:
 ```json
-{ "title": "Finish the report", "description": "Q1 summary", "categoryId": 1 }
+{ "title": "Write API docs", "description": "Document all endpoints", "categoryId": 1 }
 ```
 Replace `1` with the category `id` from the previous step. Copy the returned task `id`.
 
