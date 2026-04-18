@@ -1,18 +1,16 @@
 package org.alterbit.smarttasks.e2e
 
+import com.typesafe.config.ConfigFactory
 import io.kotest.core.spec.IsolationMode
 import io.kotest.core.spec.Spec
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldNotBe
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
-import io.ktor.server.application.ApplicationStopped
-import io.ktor.server.application.install
+import io.ktor.server.config.HoconApplicationConfig
 import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.applicationEnvironment
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.restassured.RestAssured
@@ -21,41 +19,8 @@ import io.restassured.module.kotlin.extensions.Extract
 import io.restassured.module.kotlin.extensions.Given
 import io.restassured.module.kotlin.extensions.Then
 import io.restassured.module.kotlin.extensions.When
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.serialization.json.Json
-import org.alterbit.smarttasks.config.AiConfig
-import org.alterbit.smarttasks.config.AppConfig
-import org.alterbit.smarttasks.config.DatabaseConfig
-import org.alterbit.smarttasks.config.DatabaseFactory
-import org.alterbit.smarttasks.config.JwtConfig
-import org.alterbit.smarttasks.data.ai.OpenAiProviderClient
-import org.alterbit.smarttasks.data.repository.ExposedAiLogRepository
-import org.alterbit.smarttasks.data.repository.ExposedCategoryRepository
-import org.alterbit.smarttasks.data.repository.ExposedTaskRepository
-import org.alterbit.smarttasks.data.repository.ExposedUserRepository
-import org.alterbit.smarttasks.domain.client.AiProviderClient
-import org.alterbit.smarttasks.domain.repository.AiLogRepository
-import org.alterbit.smarttasks.domain.repository.CategoryRepository
-import org.alterbit.smarttasks.domain.repository.TaskRepository
-import org.alterbit.smarttasks.domain.repository.UserRepository
-import org.alterbit.smarttasks.plugins.configureAuthentication
-import org.alterbit.smarttasks.plugins.configureOpenApi
-import org.alterbit.smarttasks.plugins.configureRouting
-import org.alterbit.smarttasks.plugins.configureSerialization
-import org.alterbit.smarttasks.plugins.configureStatusPages
-import org.alterbit.smarttasks.service.AiPrioritizationService
-import org.alterbit.smarttasks.service.AuthService
-import org.alterbit.smarttasks.service.CategoryService
-import org.alterbit.smarttasks.service.HealthService
-import org.alterbit.smarttasks.service.TaskService
-import org.alterbit.smarttasks.service.UserService
+import org.alterbit.smarttasks.module
 import org.hamcrest.Matchers.equalTo
-import org.koin.dsl.module
-import org.koin.ktor.plugin.Koin
-import org.koin.logger.slf4jLogger
 import org.testcontainers.containers.PostgreSQLContainer
 
 /**
@@ -66,8 +31,13 @@ import org.testcontainers.containers.PostgreSQLContainer
  * over real HTTP so nothing is mocked.
  *
  * Design notes:
- * - `AppConfig` is constructed directly from the container coordinates, bypassing
- *   HOCON / ConfigFactory entirely — no caching surprises across tests.
+ * - The application starts via the **real** `Application::module` — identical to the
+ *   production startup path.  The test knows nothing about Koin, AppConfig,
+ *   DatabaseFactory, or any internal wiring.
+ * - DB connection details are injected as JVM system properties before the server
+ *   starts.  HOCON's `${?DB_URL}` / `${?DB_USER}` / `${?DB_PASSWORD}` substitutions
+ *   are resolved from system properties by Typesafe Config, so the real
+ *   `loadAppConfig()` transparently connects to the Testcontainers database.
  * - `isolationMode = SingleInstance` is set in the `init` block so Kotest creates
  *   exactly one spec instance and runs all seven steps in order on the same server.
  * - Server startup and REST Assured wiring live in `beforeSpec`; teardown in `afterSpec`.
@@ -249,37 +219,39 @@ class HappyPathE2ETest : DescribeSpec({
             start()
         }
 
-        // 2. Build AppConfig directly from container coordinates.
-        //    This completely bypasses HOCON / ConfigFactory.load(), eliminating
-        //    any risk of reading a stale cached config from earlier specs.
-        val appConfig = AppConfig(
-            jwt = JwtConfig(
-                secret       = "test-secret-key-that-is-sufficiently-long-for-hmac256",
-                issuer       = "smart-task-manager",
-                audience     = "smart-task-manager-users",
-                expirySeconds = 86400L,
-            ),
-            database = DatabaseConfig(
-                url         = postgres.jdbcUrl,
-                user        = postgres.username,
-                password    = postgres.password,
-                poolMinSize = 1,
-                poolMaxSize = 5,
-            ),
-            ai = AiConfig(
-                apiUrl             = "https://api.openai.com/v1",
-                apiKey             = "",
-                model              = "gpt-4o",
-                rateLimitPerMinute = 10,
-                timeoutSeconds     = 30L,
-            ),
+        // 2. Build an application config that injects the Testcontainers DB
+        //    coordinates directly as Ktor config keys, bypassing HOCON substitution.
+        //
+        //    Background: the simple embeddedServer(Netty, port=0, module=...) shorthand
+        //    creates an ApplicationEnvironment with an empty MapApplicationConfig, so
+        //    loadAppConfig() falls back to hardcoded localhost defaults.  Supplying an
+        //    explicit environment fixes this.
+        //
+        //    We use Typesafe Config's withFallback to layer test-specific overrides on
+        //    top of the full application.conf (JWT, AI, Swagger settings remain intact).
+        //    ktor.application.modules is shadowed to [] to prevent Ktor from calling
+        //    Application::module a second time via the config list (it is already called
+        //    once via the explicit `module` lambda), which would throw
+        //    DuplicatePluginException when Koin is installed the second time.
+        val overrides = ConfigFactory.parseMap(
+            mapOf(
+                "database.url"             to postgres.jdbcUrl,
+                "database.user"            to postgres.username,
+                "database.password"        to postgres.password,
+                "ktor.application.modules" to emptyList<String>(),
+            )
         )
+        val testConfig = HoconApplicationConfig(overrides.withFallback(ConfigFactory.load()))
 
-        // 3. Start Ktor on a random free port, wiring Koin with the test config
-        //    instead of going through loadAppConfig() / application.conf.
-        val server = embeddedServer(Netty, port = 0) {
-            configureE2eApp(appConfig)
-        }
+        // 3. Start the REAL application — identical to production startup.
+        //    No Koin modules, no AppConfig construction, no DatabaseFactory
+        //    calls in this test; all wiring happens inside Application::module.
+        val server = embeddedServer(
+            factory     = Netty,
+            environment = applicationEnvironment { config = testConfig },
+            configure   = { connector { port = 0 } },
+            module      = Application::module,
+        )
         server.start(wait = false)
 
         // 4. resolvedConnectors() is suspend — beforeSpec is too, so no runBlocking needed
@@ -298,48 +270,5 @@ class HappyPathE2ETest : DescribeSpec({
     override suspend fun afterSpec(spec: Spec) {
         runCatching { embeddedServerRef?.stop(gracePeriodMillis = 0, timeoutMillis = 0) }
         runCatching { if (::postgres.isInitialized) postgres.stop() }
-    }
-
-    // ── Full application wiring with injected config ──────────────────────────
-
-    private fun Application.configureE2eApp(appConfig: AppConfig) {
-        val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        monitor.subscribe(ApplicationStopped) { applicationScope.cancel() }
-
-        install(Koin) {
-            slf4jLogger()
-            modules(
-                module {
-                    single { appConfig }
-                    single { applicationScope }
-                    single<UserRepository>     { ExposedUserRepository() }
-                    single<CategoryRepository> { ExposedCategoryRepository() }
-                    single<TaskRepository>     { ExposedTaskRepository() }
-                    single<AiLogRepository>    { ExposedAiLogRepository() }
-                    single {
-                        HttpClient(CIO) {
-                            install(ContentNegotiation) {
-                                json(Json { ignoreUnknownKeys = true })
-                            }
-                            engine { requestTimeout = appConfig.ai.timeoutSeconds * 1000 }
-                        }
-                    }
-                    single<AiProviderClient> { OpenAiProviderClient(get(), appConfig.ai) }
-                    single { AuthService(appConfig.jwt) }
-                    single { UserService(get()) }
-                    single { CategoryService(get()) }
-                    single { TaskService(get(), get()) }
-                    single { AiPrioritizationService(get(), get(), get(), appConfig.ai, get()) }
-                    single { HealthService() }
-                }
-            )
-        }
-
-        DatabaseFactory.init(appConfig.database)   // Flyway migrations + Exposed connect
-        configureSerialization()
-        configureAuthentication()
-        configureStatusPages()
-        configureRouting()
-        configureOpenApi()
     }
 }
