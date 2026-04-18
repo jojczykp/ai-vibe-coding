@@ -61,7 +61,7 @@ class HappyPathE2ETest : DescribeSpec({
     // ─────────────────────────────────────────────────────────────────────────
     describe("Happy path demo scenario") {
 
-        it("Step 1: should register alice and return 201") {
+        it("Step 1: should register Alice and return 201") {
             Given {
                 contentType(ContentType.JSON)
                 body("""{"email":"alice@example.com","password":"s3cr3tpass","displayName":"Alice"}""")
@@ -75,7 +75,7 @@ class HappyPathE2ETest : DescribeSpec({
             }
         }
 
-        it("Step 2: should login with alice's credentials and return a JWT token") {
+        it("Step 2: should login with Alice's credentials and return a JWT token") {
             token = Given {
                 contentType(ContentType.JSON)
                 body("""{"email":"alice@example.com","password":"s3cr3tpass"}""")
