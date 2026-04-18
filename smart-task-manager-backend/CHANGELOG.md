@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `README.md`: added **Swagger UI** section documenting the `/swagger` URL, JWT authentication
+  workflow, and the `SWAGGER_ENABLED=false` production toggle; added `SWAGGER_ENABLED` row to the
+  Configuration table
 - `TaskRepository.updateAiScore` now requires a `userId` parameter; scores can only be written by the
   task's owner, preventing cross-user AI score injection
 - JWT minting logic moved from `AuthRoutes` into `AuthService.createToken`; route handler is now thin

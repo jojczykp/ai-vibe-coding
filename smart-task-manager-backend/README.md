@@ -38,6 +38,26 @@ export $(grep -v '^#' .env | xargs)
 
 The server starts on `http://localhost:8080` (or the port set in `PORT`).
 
+## Swagger UI
+
+Swagger UI is served at [`http://localhost:8080/swagger`](http://localhost:8080/swagger) once the
+server is running. It is enabled by default.
+
+**Authenticating in Swagger UI**
+
+Most endpoints require a JWT. To authenticate:
+
+1. Call `POST /auth/login` (no padlock — it is a public endpoint) and copy the `token` from the
+   response body.
+2. Click the **Authorize** button (🔓) at the top of the Swagger page.
+3. Paste the token into the **Value** field and click **Authorize**.
+
+All subsequent requests sent from Swagger UI will include the `Authorization: Bearer <token>` header
+automatically.
+
+> **Production note:** set `SWAGGER_ENABLED=false` to disable the UI entirely. The route is not
+> registered and returns 404.
+
 ## Running Tests
 
 ```bash
@@ -90,6 +110,7 @@ All configuration is supplied via environment variables. `application.conf` (HOC
 | `AI_API_KEY` | **Yes** | — | Bearer token for the AI provider |
 | `AI_API_URL` | No | `https://api.openai.com/v1` | Base URL of an OpenAI-compatible API |
 | `AI_MODEL` | No | `gpt-4o` | Model identifier sent in every chat completion request |
+| `SWAGGER_ENABLED` | No | `true` | Set to `false` to disable Swagger UI (recommended in production) |
 
 > **Startup crash:** `JWT_SECRET`, `DB_USER`, `DB_PASSWORD`, and `AI_API_KEY` have no defaults.
 > The application will throw at startup if any of these are missing from the environment.
