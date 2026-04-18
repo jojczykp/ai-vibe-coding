@@ -31,6 +31,45 @@ The server starts on `http://localhost:8080`.
 
 > **Production:** copy `.env.example` to `.env`, fill in `JWT_SECRET`, `DB_USER`, `DB_PASSWORD`, and `AI_API_KEY` with real values before starting.
 
+## Demo
+
+Once the server is running, open **http://localhost:8080/swagger** and follow these steps to explore the API interactively.
+
+### 1 — Register a user
+Open `POST /auth/register` → **Try it out**, paste the body below, then **Execute** (expect `201`):
+```json
+{ "email": "demo@example.com", "password": "secret123", "name": "Demo User" }
+```
+
+### 2 — Log in and get your JWT
+Open `POST /auth/login` → **Try it out**, same credentials, **Execute**.  
+Copy the `token` value from the response.
+
+### 3 — Authorize Swagger
+Click the **Authorize 🔓** button (top-right of the page).  
+Paste your token into the `BearerAuth` field (no `Bearer` prefix) → **Authorize** → **Close**.
+
+### 4 — Create a category
+Open `POST /categories` → **Try it out**:
+```json
+{ "name": "Work" }
+```
+Copy the returned `id`.
+
+### 5 — Create a task
+Open `POST /tasks` → **Try it out**:
+```json
+{ "title": "Finish the report", "description": "Q1 summary", "categoryId": 1 }
+```
+Replace `1` with the category `id` from the previous step. Copy the returned task `id`.
+
+### 6 — List your tasks
+Open `GET /tasks` → **Try it out** → **Execute**. Your task appears in the list.
+
+### 7 — AI prioritization *(requires a real `AI_API_KEY`)*
+Open `POST /tasks/{id}/prioritize` → **Try it out**, enter the task `id` → **Execute**.  
+The response includes an AI-generated `priority` score and `reasoning`.
+
 ## Swagger UI
 
 Swagger UI is served at [`http://localhost:8080/swagger`](http://localhost:8080/swagger) once the
