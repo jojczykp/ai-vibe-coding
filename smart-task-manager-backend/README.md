@@ -12,15 +12,10 @@ score and rank them by priority.
 
 ## Quick Start
 
+**Prerequisites:** Docker, JDK 21+
+
 ```bash
-git clone https://github.com/your-org/smart-task-manager.git
-cd smart-task-manager
-
-# 1. Create your local environment file
-cp .env.example .env
-# Edit .env — fill in JWT_SECRET and AI_API_KEY (all other defaults are pre-filled)
-
-# 2. Start a local PostgreSQL instance
+# 1. Start PostgreSQL
 docker run -d --name smart-tasks-db \
   -e POSTGRES_USER=postgres \
   -e POSTGRES_PASSWORD=postgres \
@@ -28,11 +23,13 @@ docker run -d --name smart-tasks-db \
   -p 5432:5432 \
   postgres:16
 
-# 3. Start the server — migrations run automatically on startup
+# 2. Start the server — migrations run automatically on startup
 ./gradlew run
 ```
 
-The server starts on `http://localhost:8080` (or the port set in `PORT`).
+The server starts on `http://localhost:8080`.
+
+> **Production:** copy `.env.example` to `.env`, fill in `JWT_SECRET`, `DB_USER`, `DB_PASSWORD`, and `AI_API_KEY` with real values before starting.
 
 ## Swagger UI
 
