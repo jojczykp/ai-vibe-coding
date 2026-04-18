@@ -5,10 +5,10 @@ import io.kotest.core.extensions.Extension
 import io.kotest.core.listeners.BeforeSpecListener
 import io.kotest.core.spec.Spec
 import org.testcontainers.DockerClientFactory
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 
 object PostgresTestContainer {
-    val container: PostgreSQLContainer<*> by lazy {
+    val container: PostgreSQLContainer by lazy {
         configureDockerSocket()
         PostgreSQLContainer("postgres:16")
             .withDatabaseName("smart_tasks_test")

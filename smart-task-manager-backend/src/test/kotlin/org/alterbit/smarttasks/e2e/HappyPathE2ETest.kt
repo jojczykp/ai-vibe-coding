@@ -21,7 +21,7 @@ import io.restassured.module.kotlin.extensions.Then
 import io.restassured.module.kotlin.extensions.When
 import org.alterbit.smarttasks.module
 import org.hamcrest.Matchers.equalTo
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 
 /**
  * End-to-end happy path test for the Smart Task Manager.
@@ -204,7 +204,7 @@ class HappyPathE2ETest : DescribeSpec({
 
     // ── Private infra state ───────────────────────────────────────────────────
 
-    private lateinit var postgres: PostgreSQLContainer<Nothing>
+    private lateinit var postgres: PostgreSQLContainer
     private var embeddedServerRef: EmbeddedServer<*, *>? = null
 
     // ── beforeSpec: start container + server, wire REST Assured ──────────────
@@ -212,7 +212,7 @@ class HappyPathE2ETest : DescribeSpec({
     override suspend fun beforeSpec(spec: Spec) {
 
         // 1. Fresh PostgreSQL container for this spec run
-        postgres = PostgreSQLContainer<Nothing>("postgres:16").apply {
+        postgres = PostgreSQLContainer("postgres:16").apply {
             withDatabaseName("smart_tasks_e2e")
             withUsername("e2e_user")
             withPassword("e2e_pass")
