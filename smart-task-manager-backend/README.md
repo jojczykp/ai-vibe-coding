@@ -38,7 +38,7 @@ Once the server is running, open **http://localhost:8080/swagger** and follow th
 ### 1 — Register a user
 Open `POST /auth/register` → **Try it out**, paste the body below, then **Execute** (expect `201`):
 ```json
-{ "email": "demo@example.com", "password": "secret123", "name": "Demo User" }
+{ "email": "demo@example.com", "password": "secret123", "displayName": "Demo User" }
 ```
 
 ### 2 — Log in and get your JWT
