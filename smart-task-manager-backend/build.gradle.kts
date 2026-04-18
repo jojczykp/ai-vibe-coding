@@ -119,12 +119,17 @@ dependencies {
 
     // Testing — Koin test
     testImplementation("io.insert-koin:koin-test:$koinVersion")
+
+    // Testing — REST Assured (e2e tests against live server)
+    testImplementation("io.rest-assured:rest-assured:5.5.0")
+    testImplementation("io.rest-assured:kotlin-extensions:5.5.0")
 }
 
 // Separate source set for integration tests
 sourceSets {
     create("integrationTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/integration")
+        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/e2e")
         resources.srcDir("src/test/resources")
         compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
         runtimeClasspath += output + compileClasspath
@@ -165,6 +170,7 @@ val integrationTest by tasks.registering(Test::class) {
 tasks.test {
     useJUnitPlatform()
     exclude("**/integration/**")
+    exclude("**/e2e/**")
     environment("DOCKER_HOST", dockerHost)
     // MockK uses ByteBuddy to mock final Kotlin classes.
     // byte-buddy-agent enables class retransformation (required for inline mocking).
