@@ -159,6 +159,20 @@ fun aTask(
 ): Task = Task(id, userId, title, null, dueDate, status, priority, categoryId, null, Instant.now(), Instant.now())
 ```
 
+## Anti-Patterns & Code Smells to Avoid
+
+The following patterns have each caused flaky tests, false positives, or painful rework in this
+project. Treat every item as a testing rule, not a suggestion.
+
+| # | Anti-pattern | Why it's bad | Correct fix |
+|---|---|---|---|
+| 1 | **Internal wiring in e2e tests** — constructing `AppConfig`, calling `Koin.startKoin()`, and calling `DatabaseFactory.init()` directly inside an e2e test class | Duplicates startup logic; diverges from the real boot path; silently misses plugin or middleware that the real server installs | Start the server via `embeddedServer(Netty, port = 0, module = Application::module)`; inject a test database by overlaying config with `ConfigFactory.parseMap(...).withFallback(ConfigFactory.load())` |
+| 2 | **`System.setProperty` for test config injection** — setting system properties to override HOCON values in tests | Racey when tests run in parallel; fragile because `ConfigFactory` caches its resolution; side-effects leak across tests | Use `ConfigFactory.parseMap(mapOf(...)).withFallback(ConfigFactory.load())` to build an isolated config object and pass it to `applicationEnvironment` |
+| 3 | **Lumping e2e and integration tests in one source set** — placing both `integration/` and `e2e/` directories under the same `integrationTest` Gradle source set | Prevents running the two types independently; e2e test boot time inflates integration test feedback; failures are harder to attribute | Give each test type its own Gradle source set and task (`./gradlew integrationTest`, `./gradlew e2eTest`) |
+| 4 | **Keeping custom Docker workarounds beyond their useful life** — retaining `RawSocketDockerClientProviderStrategy` after upgrading from Testcontainers 1.x to 2.x | Dead configuration adds noise, confuses future maintainers, and may conflict with newer TC defaults | Re-test after every Testcontainers major upgrade; delete workarounds that are no longer needed |
+| 5 | **Redundant `testcontainers.properties` with `testcontainers.reuse.enable=false`** — committing this file when container reuse is not used | `false` is already the default; the file creates a false impression that reuse was explicitly considered | Delete the file unless at least one container uses `.withReuse(true)` |
+| 6 | **`shouldThrow<Exception>` for DB constraint violations** — catching the base `Exception` type when expecting a constraint error | Exposed wraps `PSQLException` in `ExposedSQLException`; the broad catch may succeed for entirely the wrong exception, masking real bugs | Use `shouldThrow<ExposedSQLException>` to assert the exact exception type that Exposed raises |
+
 ## Test Quality Checklist
 
 Before committing tests:

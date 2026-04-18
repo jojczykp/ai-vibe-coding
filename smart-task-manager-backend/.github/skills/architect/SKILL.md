@@ -87,6 +87,19 @@ Data Layer    →  Exposed Repositories + Tables (data/)
 - **Observability:** Structured logging with SLF4J/Logback; include `userId` and `taskId` in log context where relevant
 - **Maintainability:** High cohesion, low coupling; new features should not require changes in unrelated modules
 
+## Anti-Patterns & Code Smells to Avoid
+
+The following patterns have each caused real defects or significant rework in this project.
+Treat every item as a design rule, not a suggestion.
+
+| # | Anti-pattern | Why it's bad | Correct fix |
+|---|---|---|---|
+| 1 | **Monolithic DTO files** — all request/response types in a single `Dtos.kt` | Any domain change forces everyone to touch one file; merge conflicts are frequent; responsibilities blur | One file per domain (`AuthDtos.kt`, `TaskDtos.kt`, etc.) in the same `dto/` package |
+| 2 | **Exception definitions in the wrong layer** — domain exceptions defined inside `plugins/StatusPages.kt` | Plugin files are infrastructure; defining domain concepts there inverts the dependency direction and makes the domain depend on the HTTP layer | Domain exceptions belong in `domain/exception/`; `StatusPages.kt` only maps them to HTTP responses |
+| 3 | **Cross source-set dependencies** — `e2eTest` compiles against `integrationTest` output to share a utility class | Creates an implicit build-order dependency; breaks parallel execution and makes both source sets harder to isolate | Extract shared test utilities into a dedicated `testcommon/` source set included by both `integrationTest` and `e2eTest` |
+| 4 | **Lumping integration and e2e tests into one source set** — `integration/` and `e2e/` directories sharing the same `integrationTest` Gradle source set | Prevents running the two test types independently; e2e tests (full server boot) pollute integration test timing and failure attribution | Separate Gradle source sets (`integrationTest`, `e2eTest`) each with their own task and classpath |
+| 5 | **AI client logic in the service layer** — direct `Ktor HttpClient` calls inside `AiPrioritizationService` | Couples business logic to a concrete HTTP client; makes the service impossible to unit-test without a live HTTP server; violates the dependency rule (service → domain only) | Extract an `AiProviderClient` interface into `domain/`; implement it with Ktor `HttpClient` in `data/`; inject the interface into the service |
+
 ## Output Format
 
 When producing architectural designs:

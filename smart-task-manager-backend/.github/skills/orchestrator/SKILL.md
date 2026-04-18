@@ -88,6 +88,19 @@ After all three stages succeed, produce this summary:
 - [ ] ./gradlew integrationTest passes
 ```
 
+## Anti-Patterns & Code Smells to Avoid
+
+The following patterns have each caused pipeline failures or delivery of incomplete features in
+this project. Treat every item as a coordination rule, not a suggestion.
+
+| # | Anti-pattern | Why it's bad | Correct fix |
+|---|---|---|---|
+| 1 | **Skipping the design gate** — invoking the developer agent before the architect has produced a complete design document | The developer fills gaps with assumptions that diverge from requirements; rework cascades through all subsequent stages | Always verify the Stage 1 gate checklist in full before invoking the developer; incomplete design documents must be sent back to the architect |
+| 2 | **Silently patching one agent's output as the orchestrator** — editing code, tests, or docs produced by a specialist agent rather than re-invoking the specialist | The orchestrator's role is coordination; patching specialist output bypasses the expertise and quality checks built into each skill | Return the failing output to the specialist agent with the error or gap clearly stated; the specialist fixes its own work |
+| 3 | **Declaring the pipeline complete with failing tests** — closing the delivery summary when `./gradlew test` or `./gradlew integrationTest` reports failures | Failing tests signal that the implementation or test suite is broken; shipping the feature would introduce a regression | Do not issue a delivery summary until all quality gates (`build`, `test`, `integrationTest`) pass; re-invoke the failing agent if needed |
+| 4 | **Passing partial stage output to the next stage** — forwarding only a summary of the design document to the developer, or only a file list to the tester | Downstream agents lack the full context needed to make correct decisions, leading to incomplete implementations or superficial tests | Preserve and pass the complete, verbatim output of each stage as the input to the next |
+| 5 | **Giving up after one failed retry** — reporting a blocker to the user after a single failed re-invocation | One failure is often a transient or easily corrected problem; the orchestrator should allow agents a second attempt before escalating | Re-invoke the failing agent with the error output; only escalate to the user after two consecutive failed attempts at the same stage |
+
 ## Principles
 
 - Delegate all technical work — you plan and coordinate only

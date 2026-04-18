@@ -117,6 +117,22 @@ log.info("Prioritizing task taskId={} userId={}", taskId, userId)
 - Log at `DEBUG` for detailed flow, `INFO` for significant business events, `WARN` for recoverable issues, `ERROR` for unexpected failures
 - Never log passwords, tokens, or PII
 
+## Anti-Patterns & Code Smells to Avoid
+
+The following patterns have each caused real build failures, runtime errors, or significant
+rework in this project. Treat every item as a coding rule, not a suggestion.
+
+| # | Anti-pattern | Why it's bad | Correct fix |
+|---|---|---|---|
+| 1 | **`config.property()` without defaults** — HOCON uses `${?VAR}` with no fallback, and code calls `.property("key")` | If the environment variable is unset, `property()` throws at startup, making the app fail to boot in dev/CI | Add a dev-safe default before the `${?VAR}` line in the HOCON file; use `propertyOrNull()?.getString()?.takeIf { it.isNotBlank() } ?: "default"` in code |
+| 2 | **Excluding `gradle-wrapper.jar` via `*.jar` in `.gitignore`** — a blanket `*.jar` rule strips the wrapper jar | Fresh clones cannot execute `./gradlew` because the jar is missing; the project is broken out of the box | Add an explicit negation `!gradle/wrapper/gradle-wrapper.jar` after the `*.jar` line in `.gitignore` |
+| 3 | **Manual `.env` loading in shell** — documenting `export $(grep -v '^#' .env \| xargs)` as the setup step | Breaks silently on values containing spaces or quotes; varies across shells; duplicates what Gradle can do natively | Load `.env` inside the `tasks.named<JavaExec>("run")` block in `build.gradle.kts` so `./gradlew run` picks it up automatically |
+| 4 | **Redundant test exclude patterns** — `exclude("**/integration/**")` inside `tasks.test` when the source set is already scoped to `unit/` | Extra excludes are dead configuration that misleads maintainers and can hide mis-placed test files | Remove the exclude patterns; rely solely on source set scoping to control which tests each task runs |
+| 5 | **Flyway Gradle plugin on Gradle 9.x** — Flyway plugin versions below 11 reference `JavaPluginConvention`, which was removed in Gradle 9 | The build crashes at configuration time with a `ClassNotFoundException`; upgrading Gradle is blocked | Remove the Flyway Gradle plugin entirely; run migrations programmatically via `DatabaseFactory.init()` on application startup |
+| 6 | **Unquoted YAML strings containing `: `** — a colon followed by a space in an unquoted YAML value is parsed as a mapping key separator | The YAML document silently becomes malformed, breaking Swagger UI rendering without a clear error message | Always double-quote `description:` and `summary:` values (and any YAML string that contains `: `) |
+| 7 | **Monolithic DTO files** — all request/response shapes in one `Dtos.kt` | Any domain change forces concurrent edits to a single file; related DTOs are hard to find; domain boundaries blur | Split into one file per domain (`AuthDtos.kt`, `TaskDtos.kt`, etc.) in the same `dto/` package |
+| 8 | **`PostgreSQLContainer` from wrong Testcontainers 2.x package** — importing `org.testcontainers.containers.PostgreSQLContainer` | That class is deprecated in TC 2.x and may be removed; compilation warnings escalate to errors in strict mode | Use `org.testcontainers.postgresql.PostgreSQLContainer` from the `testcontainers-postgresql` module |
+
 ## Code Quality Checklist
 
 Before considering an implementation done:

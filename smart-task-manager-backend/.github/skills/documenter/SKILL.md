@@ -318,6 +318,18 @@ When documenting deprecated features:
 > This endpoint will be removed in 2.0.0.
 ```
 
+## Anti-Patterns & Code Smells to Avoid
+
+The following patterns have each produced inaccurate or misleading documentation in this
+project. Treat every item as a documentation rule, not a suggestion.
+
+| # | Anti-pattern | Why it's bad | Correct fix |
+|---|---|---|---|
+| 1 | **Stale prerequisites** — README states `JDK 21+` after `build.gradle.kts` is updated to `jvmToolchain(25)` | Developers set up the wrong JDK and hit obscure build errors; trust in the README erodes | After every toolchain change, cross-check the README prerequisites table against `jvmToolchain(...)` in `build.gradle.kts` and update in the same commit |
+| 2 | **Demo values out of sync with Swagger examples** — README quick-start uses `demo@example.com` while OpenAPI `example:` fields are pre-filled with `alice@example.com` | Copy-paste from the README into Swagger UI fails; the discrepancy undermines user confidence | README demo values must exactly match the `example:` fields in the OpenAPI spec; change both together |
+| 3 | **`export $(grep -v '^#' .env \| xargs)` in Quick Start** — exposing a fragile shell one-liner as the recommended env setup step | The command breaks silently on values containing spaces or quotes and behaves differently across shells | Document the simpler alternative: Gradle auto-loads `.env` via the `run` task configuration, so Quick Start needs only `docker run` + `./gradlew run` |
+| 4 | **Missing `flywayMigrate` removal from docs** — README still lists `./gradlew flywayMigrate` as a setup step after the Flyway Gradle plugin is removed | Developers follow the docs, get a `Task 'flywayMigrate' not found` error, and waste time debugging a removed feature | Update the README in the same commit that removes a feature; the feature is not done until docs reflect the removal |
+
 ## Quality Checklist
 
 Before finishing any documentation task:
