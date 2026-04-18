@@ -631,7 +631,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT obtained from `POST /auth/login`. Include as `Authorization: Bearer <token>`.
+      description: "JWT obtained from `POST /auth/login`. Include as `Authorization: Bearer <token>`."
 
   # ---------------------------------------------------------------------------
   # Reusable response shortcuts
@@ -757,7 +757,7 @@ components:
       properties:
         token:
           type: string
-          description: Signed JWT; include as `Authorization: Bearer <token>` on subsequent requests
+          description: "Signed JWT; include as `Authorization: Bearer <token>` on subsequent requests"
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         expiresAt:
           type: string
