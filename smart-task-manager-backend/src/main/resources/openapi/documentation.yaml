@@ -1,0 +1,1087 @@
+openapi: "3.0.3"
+info:
+  title: Smart Task Manager API
+  description: >
+    REST API for the Smart Task Manager — a Ktor 3 backend with AI-assisted task prioritization.
+    All protected endpoints require a Bearer JWT token obtained from `POST /auth/login`.
+  version: "1.0.0"
+  contact:
+    name: Smart Task Manager
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+security: []
+
+tags:
+  - name: Auth
+    description: Registration and authentication
+  - name: Users
+    description: Current-user profile management
+  - name: Tasks
+    description: Task CRUD and AI prioritization
+  - name: Categories
+    description: Task category management
+  - name: Health
+    description: Liveness and readiness probes
+
+paths:
+
+  # ---------------------------------------------------------------------------
+  # Auth
+  # ---------------------------------------------------------------------------
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user account
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              email: alice@example.com
+              password: s3cr3tpass
+              displayName: Alice
+      responses:
+        "201":
+          description: Account created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate and receive a signed JWT
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: alice@example.com
+              password: s3cr3tpass
+      responses:
+        "200":
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Users
+  # ---------------------------------------------------------------------------
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Get the current user's profile
+      operationId: getCurrentUser
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Profile returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags: [Users]
+      summary: Update the current user's display name
+      operationId: updateCurrentUser
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+            example:
+              displayName: Alice Wonderland
+      responses:
+        "200":
+          description: Profile updated; updated profile returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Users]
+      summary: Delete the current user's account
+      description: All associated tasks, categories, and AI logs are cascade-deleted.
+      operationId: deleteCurrentUser
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Account deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Tasks
+  # ---------------------------------------------------------------------------
+
+  /tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks with optional filters, sorting, and pagination
+      operationId: listTasks
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: "Filter by task status"
+          required: false
+          schema:
+            type: string
+            enum: [TODO, IN_PROGRESS, DONE, ARCHIVED]
+        - name: categoryId
+          in: query
+          description: Filter by category UUID
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: dueBefore
+          in: query
+          description: Include only tasks due before this ISO-8601 date (e.g. 2026-04-20)
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: dueAfter
+          in: query
+          description: Include only tasks due after this ISO-8601 date (e.g. 2026-04-01)
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: hasAiScore
+          in: query
+          description: "`true` to include only AI-scored tasks; `false` for unscored"
+          required: false
+          schema:
+            type: boolean
+        - name: sortBy
+          in: query
+          description: Field to sort by
+          required: false
+          schema:
+            type: string
+            enum: [CREATED_AT, DUE_DATE, AI_PRIORITY_SCORE, PRIORITY]
+            default: CREATED_AT
+        - name: order
+          in: query
+          description: Sort direction
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          description: Page number (minimum 1)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Page size (1–100)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated task list returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags: [Tasks]
+      summary: Create a new task
+      operationId: createTask
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+            example:
+              title: Write API docs
+              description: Document all endpoints
+              priority: HIGH
+              categoryId: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+              dueDate: "2026-04-20"
+      responses:
+        "201":
+          description: Task created; task object returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/prioritize-all:
+    post:
+      tags: [Tasks]
+      summary: Enqueue AI prioritization for all non-archived tasks
+      description: >
+        Returns immediately with `202 Accepted`. Scores are written to `aiPriorityScore`
+        asynchronously. This path is listed before `/tasks/{id}` to avoid routing conflicts.
+      operationId: prioritizeAllTasks
+      security:
+        - BearerAuth: []
+      responses:
+        "202":
+          description: Prioritization enqueued for all non-archived tasks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrioritizeAllResponse"
+              example:
+                message: Prioritization queued for 12 tasks
+                taskCount: 12
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/{id}:
+    parameters:
+      - name: id
+        in: path
+        description: Task UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      tags: [Tasks]
+      summary: Get a single task by ID
+      operationId: getTaskById
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Task returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags: [Tasks]
+      summary: Update a task
+      description: Only supplied fields are changed; omitted fields are left unchanged.
+      operationId: updateTask
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskRequest"
+            example:
+              title: Updated title
+              status: IN_PROGRESS
+              priority: CRITICAL
+      responses:
+        "200":
+          description: Task updated; updated task returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Tasks]
+      summary: Delete a task
+      description: Hard-deletes the task and its associated AI prioritization logs.
+      operationId: deleteTask
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Task deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tasks/{id}/prioritize:
+    post:
+      tags: [Tasks]
+      summary: Enqueue AI prioritization for a single task
+      description: >
+        Returns immediately with `202 Accepted`. The score is written to `aiPriorityScore`
+        asynchronously.
+      operationId: prioritizeTask
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          description: Task UUID
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Prioritization enqueued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrioritizeResponse"
+              example:
+                message: "Prioritization queued for task '3fa85f64-5717-4562-b3fc-2c963f66afa6'"
+                taskId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Categories
+  # ---------------------------------------------------------------------------
+
+  /categories:
+    get:
+      tags: [Categories]
+      summary: List the current user's categories
+      operationId: listCategories
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Category list returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags: [Categories]
+      summary: Create a new category
+      operationId: createCategory
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCategoryRequest"
+            example:
+              name: Work
+              colorHex: "#FF5733"
+      responses:
+        "201":
+          description: Category created; category object returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        description: Category UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      tags: [Categories]
+      summary: Get a category by ID
+      operationId: getCategoryById
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Category returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags: [Categories]
+      summary: Update a category's name and/or color
+      description: Both `name` and `colorHex` are accepted; send only the fields you want to change.
+      operationId: updateCategory
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCategoryRequest"
+            example:
+              name: Personal
+              colorHex: "#3498DB"
+      responses:
+        "200":
+          description: Category updated; updated category returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Categories]
+      summary: Delete a category
+      description: >
+        Associated tasks have their `categoryId` set to `null`; the tasks themselves are not deleted.
+      operationId: deleteCategory
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Category deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Health
+  # ---------------------------------------------------------------------------
+
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: Confirms the application process is running. No authentication required.
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Application is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: UP
+
+  /ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: Confirms the application can reach the database. No authentication required.
+      operationId: readinessCheck
+      responses:
+        "200":
+          description: Application is ready to serve traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+              example:
+                status: READY
+                database: UP
+        "503":
+          description: Database is unreachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+              example:
+                status: NOT_READY
+                database: DOWN
+
+# =============================================================================
+# Components
+# =============================================================================
+
+components:
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT obtained from `POST /auth/login`. Include as `Authorization: Bearer <token>`.
+
+  # ---------------------------------------------------------------------------
+  # Reusable response shortcuts
+  # ---------------------------------------------------------------------------
+
+  responses:
+    BadRequest:
+      description: "Invalid input — missing required field, failed validation, malformed UUID or date"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: BAD_REQUEST
+            message: "title must not be blank"
+            timestamp: "2026-04-13T10:00:00Z"
+
+    Unauthorized:
+      description: Missing, expired, or invalid JWT
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: UNAUTHORIZED
+            message: "Authentication token is missing or invalid"
+            timestamp: "2026-04-13T10:00:00Z"
+
+    NotFound:
+      description: Resource does not exist or is not owned by the requesting user
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: NOT_FOUND
+            message: "Task not found"
+            timestamp: "2026-04-13T10:00:00Z"
+
+    Conflict:
+      description: Duplicate email on registration, or duplicate category name for the user
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: CONFLICT
+            message: "Email address is already registered"
+            timestamp: "2026-04-13T10:00:00Z"
+
+    RateLimitExceeded:
+      description: More than 10 AI prioritization calls in a 60-second window
+      headers:
+        Retry-After:
+          description: Number of seconds to wait before retrying
+          schema:
+            type: integer
+            example: 60
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: RATE_LIMIT_EXCEEDED
+            message: "AI rate limit exceeded. Please retry after 60 seconds."
+            timestamp: "2026-04-13T10:00:00Z"
+
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: INTERNAL_ERROR
+            message: "An unexpected error occurred"
+            timestamp: "2026-04-13T10:00:00Z"
+
+  # ---------------------------------------------------------------------------
+  # Schemas
+  # ---------------------------------------------------------------------------
+
+  schemas:
+
+    # ---- Auth ----
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Must contain @
+          example: alice@example.com
+        password:
+          type: string
+          minLength: 8
+          description: Minimum 8 characters
+          example: s3cr3tpass
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 1–100 characters, not blank
+          example: Alice
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        password:
+          type: string
+          example: s3cr3tpass
+
+    LoginResponse:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Signed JWT; include as `Authorization: Bearer <token>` on subsequent requests
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        expiresAt:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC instant when the token expires
+          example: "2026-04-14T10:00:00Z"
+
+    # ---- Users ----
+
+    UserResponse:
+      type: object
+      required: [id, email, displayName, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        displayName:
+          type: string
+          example: Alice
+        isActive:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-04-13T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-04-13T10:00:00Z"
+
+    UpdateUserRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 1–100 characters, not blank
+          example: Alice Wonderland
+
+    # ---- Tasks ----
+
+    TaskResponse:
+      type: object
+      required: [id, title, status, priority, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        title:
+          type: string
+          example: Write API docs
+        description:
+          type: string
+          nullable: true
+          example: Document all endpoints
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, DONE, ARCHIVED]
+          example: TODO
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          example: HIGH
+        aiPriorityScore:
+          type: number
+          format: double
+          nullable: true
+          description: AI-generated priority score (0–100); null until prioritized
+          example: 87.4
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+          example: "2026-04-20"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-04-13T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-04-13T10:00:00Z"
+
+    TaskListResponse:
+      type: object
+      required: [data, page, limit, total]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskResponse"
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          format: int64
+          example: 42
+
+    CreateTaskRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: 1–255 characters, not blank
+          example: Write API docs
+        description:
+          type: string
+          nullable: true
+          example: Document all endpoints
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          default: MEDIUM
+          example: HIGH
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Must be a category owned by the requesting user
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+          description: ISO-8601 local date (e.g. 2026-04-20)
+          example: "2026-04-20"
+
+    UpdateTaskRequest:
+      type: object
+      description: All fields are optional; only supplied fields are changed.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          nullable: true
+          example: Updated title
+        description:
+          type: string
+          nullable: true
+          example: New description
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, DONE, ARCHIVED]
+          nullable: true
+          example: IN_PROGRESS
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          nullable: true
+          example: CRITICAL
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+          example: "2026-04-25"
+
+    PrioritizeResponse:
+      type: object
+      required: [message, taskId]
+      properties:
+        message:
+          type: string
+          example: "Prioritization queued for task '3fa85f64-5717-4562-b3fc-2c963f66afa6'"
+        taskId:
+          type: string
+          format: uuid
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+
+    PrioritizeAllResponse:
+      type: object
+      required: [message, taskCount]
+      properties:
+        message:
+          type: string
+          example: Prioritization queued for 12 tasks
+        taskCount:
+          type: integer
+          description: Number of tasks enqueued (not the number successfully scored)
+          example: 12
+
+    # ---- Categories ----
+
+    CategoryResponse:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        name:
+          type: string
+          example: Work
+        colorHex:
+          type: string
+          nullable: true
+          pattern: "^#[0-9A-Fa-f]{6}$"
+          description: Hex color in #RRGGBB format
+          example: "#FF5733"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-04-13T10:00:00Z"
+
+    CategoryListResponse:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryResponse"
+        total:
+          type: integer
+          format: int64
+          example: 1
+
+    CreateCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 1–100 characters, not blank; must be unique for the user
+          example: Work
+        colorHex:
+          type: string
+          nullable: true
+          pattern: "^#[0-9A-Fa-f]{6}$"
+          description: Must match #RRGGBB (exactly 7 characters including #)
+          example: "#FF5733"
+
+    UpdateCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 1–100 characters, not blank
+          example: Personal
+        colorHex:
+          type: string
+          nullable: true
+          pattern: "^#[0-9A-Fa-f]{6}$"
+          description: Must match #RRGGBB (exactly 7 characters including #)
+          example: "#3498DB"
+
+    # ---- Health ----
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: UP
+
+    ReadyResponse:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [READY, NOT_READY]
+          example: READY
+        database:
+          type: string
+          enum: [UP, DOWN]
+          example: UP
+
+    # ---- Error ----
+
+    ErrorResponse:
+      type: object
+      required: [error, message, timestamp]
+      properties:
+        error:
+          type: string
+          description: Machine-readable error code
+          enum:
+            - BAD_REQUEST
+            - UNAUTHORIZED
+            - NOT_FOUND
+            - CONFLICT
+            - RATE_LIMIT_EXCEEDED
+            - INTERNAL_ERROR
+          example: NOT_FOUND
+        message:
+          type: string
+          description: Human-readable description
+          example: Task not found
+        timestamp:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC instant when the error was generated
+          example: "2026-04-13T10:00:00Z"

@@ -17,5 +17,6 @@ fun Application.module() {
     configureAuthentication()
     configureStatusPages()
     configureRouting()
+    configureOpenApi()
 }
 
