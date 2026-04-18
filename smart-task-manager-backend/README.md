@@ -98,12 +98,26 @@ automatically.
 
 ## Running Tests
 
+**Unit tests** (fast, no Docker required):
 ```bash
-./gradlew test                  # unit tests (126 tests)
-./gradlew integrationTest       # integration tests — requires Docker (47 tests)
-./gradlew check                 # all checks (unit + integration)
-./gradlew jacocoTestReport      # coverage report → build/reports/jacoco/
+./gradlew test
 ```
+
+**Integration tests** (requires Docker for Testcontainers):
+```bash
+./gradlew integrationTest
+```
+
+**End-to-end tests** (included in integrationTest — starts a real Ktor server + PostgreSQL):
+```bash
+./gradlew integrationTest --tests "*.e2e.*"
+```
+
+**All tests with coverage report:**
+```bash
+./gradlew test integrationTest jacocoTestReport
+```
+Coverage report is generated at `build/reports/jacoco/jacocoTestReport/html/index.html`.
 
 > Integration tests use Testcontainers to spin up a real PostgreSQL container automatically.
 > Docker must be running before you invoke `integrationTest`.
