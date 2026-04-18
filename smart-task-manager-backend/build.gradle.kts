@@ -5,7 +5,6 @@ plugins {
     kotlin("jvm") version "2.3.0"
     kotlin("plugin.serialization") version "2.3.0"
     id("io.ktor.plugin") version "3.4.0"
-    id("org.flywaydb.flyway") version "10.21.0"
     jacoco
 }
 
@@ -211,10 +210,4 @@ tasks.jacocoTestReport {
     }
 }
 
-flyway {
-    url = System.getenv("DB_URL") ?: "jdbc:postgresql://localhost:5432/smart_tasks"
-    user = System.getenv("DB_USER") ?: "tasks_user"
-    password = System.getenv("DB_PASSWORD") ?: "tasks_pass"
-    locations = arrayOf("classpath:db/migration")
-}
 

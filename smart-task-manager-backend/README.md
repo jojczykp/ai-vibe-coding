@@ -28,10 +28,7 @@ docker run -d --name smart-tasks-db \
   -p 5432:5432 \
   postgres:16
 
-# 3. Apply database migrations
-./gradlew flywayMigrate
-
-# 4. Start the server
+# 3. Start the server — migrations run automatically on startup
 ./gradlew run
 ```
 
