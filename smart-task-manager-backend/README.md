@@ -12,7 +12,7 @@ score and rank them by priority.
 
 ## Quick Start
 
-**Prerequisites:** Docker, JDK 21+
+**Prerequisites:** Docker, JDK 25
 
 ```bash
 # 1. Start PostgreSQL
