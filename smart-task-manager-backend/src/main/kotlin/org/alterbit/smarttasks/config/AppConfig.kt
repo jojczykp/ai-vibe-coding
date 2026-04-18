@@ -3,16 +3,17 @@ package org.alterbit.smarttasks.config
 import io.ktor.server.application.*
 
 /**
- * Application configuration loaded from HOCON (`application.conf`) with environment-variable
- * overrides via `${?VAR_NAME}` substitution.
+ * Application configuration loaded from HOCON (`application.conf`) with optional
+ * environment-variable substitution via `${?VAR_NAME}` syntax.
  *
  * Construct via [loadAppConfig] — do not instantiate directly.
  *
- * **Environment variable overrides** (all have safe development defaults; override for production):
- * - `JWT_SECRET` — HMAC-256 signing secret (default: dev-only placeholder)
- * - `DB_USER` — PostgreSQL username (default: `postgres`)
- * - `DB_PASSWORD` — PostgreSQL password (default: `postgres`)
- * - `AI_API_KEY` — Bearer token for the AI provider (default: empty — AI features disabled)
+ * All properties have safe development defaults. Override for production by setting
+ * the corresponding environment variables or editing `application.conf`:
+ * - `JWT_SECRET` → `jwt.secret` — HMAC-256 signing secret
+ * - `DB_USER` → `database.user` — PostgreSQL username (default: `postgres`)
+ * - `DB_PASSWORD` → `database.password` — PostgreSQL password (default: `postgres`)
+ * - `AI_API_KEY` → `ai.apiKey` — AI provider token (default: empty — AI features disabled)
  */
 data class AppConfig(
     val jwt: JwtConfig,

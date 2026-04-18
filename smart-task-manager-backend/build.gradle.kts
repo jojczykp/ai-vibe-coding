@@ -203,8 +203,6 @@ val e2eTest = task<Test>("e2eTest") {
 
 tasks.test {
     useJUnitPlatform()
-    exclude("**/integration/**")
-    exclude("**/e2e/**")
     environment("DOCKER_HOST", dockerHost)
     // MockK uses ByteBuddy to mock final Kotlin classes.
     // byte-buddy-agent enables class retransformation (required for inline mocking).
