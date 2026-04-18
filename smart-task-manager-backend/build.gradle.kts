@@ -104,12 +104,11 @@ dependencies {
     testImplementation("io.ktor:ktor-server-test-host-jvm:$ktorVersion")
 
     // Testing — Testcontainers
-    testImplementation("org.testcontainers:testcontainers:1.21.3")
-    testImplementation("org.testcontainers:postgresql:1.21.3")
-    testImplementation("org.testcontainers:junit-jupiter:1.21.3")
-    // docker-java-core needed for custom DockerClientProviderStrategy
-    testImplementation("com.github.docker-java:docker-java-core:3.4.2")
-    testImplementation("com.github.docker-java:docker-java-transport-zerodep:3.4.2")
+    // TC 2.x renamed database/JUnit modules to testcontainers-* prefix;
+    // docker-java is now bundled by testcontainers itself (no extra deps needed).
+    testImplementation("org.testcontainers:testcontainers:$testcontainersVersion")
+    testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter:$testcontainersVersion")
 
     // Testing — Mockk
     testImplementation("io.mockk:mockk:1.13.14")
@@ -138,14 +137,12 @@ sourceSets {
     }
     create("integrationTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/integration")
-        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/testcommon")
         resources.srcDir("src/test/resources")
         compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
         runtimeClasspath += output + compileClasspath
     }
     create("e2eTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/e2e")
-        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/testcommon")
         resources.srcDir("src/test/resources")
         compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
         runtimeClasspath += output + compileClasspath
