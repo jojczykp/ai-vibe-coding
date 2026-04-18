@@ -138,14 +138,16 @@ sourceSets {
     }
     create("integrationTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/integration")
+        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/testcommon")
         resources.srcDir("src/test/resources")
         compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
         runtimeClasspath += output + compileClasspath
     }
     create("e2eTest") {
         kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/e2e")
+        kotlin.srcDir("src/test/kotlin/org/alterbit/smarttasks/testcommon")
         resources.srcDir("src/test/resources")
-        compileClasspath += sourceSets["main"].output + sourceSets["integrationTest"].output + configurations["testRuntimeClasspath"]
+        compileClasspath += sourceSets["main"].output + configurations["testRuntimeClasspath"]
         runtimeClasspath += output + compileClasspath
     }
 }

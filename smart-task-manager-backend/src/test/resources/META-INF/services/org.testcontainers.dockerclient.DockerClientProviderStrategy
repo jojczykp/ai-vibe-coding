@@ -1,2 +1,2 @@
-org.alterbit.smarttasks.integration.docker.RawSocketDockerClientProviderStrategy
+org.alterbit.smarttasks.testcommon.docker.RawSocketDockerClientProviderStrategy
 

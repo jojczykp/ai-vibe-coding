@@ -1,4 +1,4 @@
-package org.alterbit.smarttasks.integration.docker
+package org.alterbit.smarttasks.testcommon.docker
 
 import com.github.dockerjava.api.DockerClient
 import com.github.dockerjava.core.DefaultDockerClientConfig
