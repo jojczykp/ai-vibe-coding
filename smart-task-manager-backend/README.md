@@ -59,9 +59,15 @@ Copy the returned `id`.
 ### 5 — Create a task
 Open `POST /tasks` → **Try it out**:
 ```json
-{ "title": "Write API docs", "description": "Document all endpoints", "categoryId": 1 }
+{
+  "title": "Write API docs",
+  "description": "Document all endpoints",
+  "priority": "HIGH",
+  "categoryId": "<id from Step 4>",
+  "dueDate": "2026-04-20"
+}
 ```
-Replace `1` with the category `id` from the previous step. Copy the returned task `id`.
+Replace `<id from Step 4>` with the actual category UUID returned in the previous step. Copy the returned task `id`.
 
 ### 6 — List your tasks
 Open `GET /tasks` → **Try it out** → **Execute**. Your task appears in the list.
