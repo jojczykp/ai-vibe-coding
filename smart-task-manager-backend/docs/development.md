@@ -14,8 +14,8 @@ How-to guide for developers joining the Smart Task Manager project.
 ### 2. Clone and configure
 
 ```bash
-git clone https://github.com/your-org/smart-task-manager.git
-cd smart-task-manager
+git clone https://github.com/jojczykp/ai-vibe-coding.git
+cd ai-vibe-coding/smart-task-manager-backend
 cp .env.example .env
 ```
 

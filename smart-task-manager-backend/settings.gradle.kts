@@ -1,2 +1,2 @@
-rootProject.name = "smart-task-manager"
+rootProject.name = "smart-task-manager-backend"
 
