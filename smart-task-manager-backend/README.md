@@ -3,8 +3,6 @@
 A production-ready Kotlin backend REST API that helps users manage tasks and uses an AI model to automatically
 score and rank them by priority.
 
-> 🤖 This application was vibe coded with [GitHub Copilot](https://github.com/features/copilot) powered by **Claude Sonnet 4.6**.
-
 ## Prerequisites
 
 - **JDK 25** — required; configured via `jvmToolchain(25)` in `build.gradle.kts`
