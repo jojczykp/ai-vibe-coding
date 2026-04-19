@@ -1,5 +1,13 @@
 # Copilot Instructions — Smart Task Manager
 
+## Default Agent
+
+When asked to implement a feature or make a non-trivial change, always use the **orchestrator** agent
+by default. The orchestrator coordinates the full design → implement → test pipeline via the architect,
+developer, and tester agents in sequence. Only bypass the orchestrator when the user explicitly requests
+a specific agent (e.g. "use the developer agent") or the task is clearly trivial (e.g. a single-line
+rename or config tweak).
+
 ## Project Overview
 
 **Smart Task Manager** is a production-ready Kotlin backend REST API with AI-driven task prioritization.
