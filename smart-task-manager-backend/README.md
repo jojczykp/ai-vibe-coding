@@ -122,6 +122,23 @@ Coverage report is generated at `build/reports/jacoco/jacocoTestReport/html/inde
 > Integration tests use Testcontainers to spin up a real PostgreSQL container automatically.
 > Docker must be running before you invoke `integrationTest`.
 
+**Performance tests** (requires [k6](https://k6.io/) and a running server):
+```bash
+brew install k6                                      # macOS — see src/test/k6/README.md for other platforms
+
+k6 run src/test/k6/tests/smoke.js                   # sanity check (~10 s, 1 VU)
+k6 run src/test/k6/tests/load.js                    # realistic load (~2 min, 20 VUs)
+k6 run src/test/k6/tests/stress.js                  # saturation finder (~4 min, up to 100 VUs)
+k6 run src/test/k6/tests/spike.js                   # burst recovery (~1 min, spike to 100 VUs)
+```
+
+Point at a different environment with `BASE_URL`:
+```bash
+BASE_URL=http://staging.example.com:8080 k6 run src/test/k6/tests/smoke.js
+```
+
+See [`src/test/k6/README.md`](src/test/k6/README.md) for full details, threshold definitions, and reporting options.
+
 ## Project Structure
 
 ```

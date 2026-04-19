@@ -69,20 +69,81 @@ To run with hot reload during development:
 ```bash
 ./gradlew test                  # unit tests — no Docker required
 ./gradlew integrationTest       # integration tests — Docker must be running
-./gradlew check                 # unit + integration + all other checks
+./gradlew e2eTest               # end-to-end tests — Docker must be running
+./gradlew check                 # unit + integration + e2e + all other checks
 ./gradlew jacocoTestReport      # combined coverage report → build/reports/jacoco/
 ```
 
-> Integration tests use Testcontainers to start a throwaway PostgreSQL container automatically.
-> You do not need to configure any database for integration tests — they are fully self-contained.
+> Integration and e2e tests use Testcontainers to start a throwaway PostgreSQL container automatically.
+> You do not need to configure any database for these tests — they are fully self-contained.
 
 Test locations:
 
 ```
-src/test/kotlin/org/alterbit/smarttasks/
-├── unit/           # Kotest FunSpec / BehaviorSpec with Mockk
-└── integration/    # Kotest FunSpec with Testcontainers and real PostgreSQL
+src/test/
+├── k6/                         # k6 performance tests (see below)
+│   ├── tests/
+│   │   ├── smoke.js            # 1 VU — full happy-path validation
+│   │   ├── load.js             # 20 VUs — realistic concurrent usage
+│   │   ├── stress.js           # up to 100 VUs — saturation finder
+│   │   └── spike.js            # burst to 100 VUs — recovery verification
+│   └── utils/
+│       ├── auth.js             # register + login helpers
+│       └── helpers.js          # shared constants, header builders, generators
+└── kotlin/org/alterbit/smarttasks/
+    ├── unit/                   # Kotest FunSpec / BehaviorSpec with Mockk
+    ├── integration/            # Kotest FunSpec with Testcontainers and real PostgreSQL
+    └── e2e/                    # Full HTTP happy-path via REST Assured + Testcontainers
+
 ```
+
+## Running Performance Tests
+
+Performance tests use [k6](https://k6.io/) and require the application to be **running** before you
+start them. Start the server first (see [Running the Application](#running-the-application)).
+
+### Install k6
+
+```bash
+brew install k6                 # macOS
+```
+
+For Linux or Docker-based installs see [`src/test/k6/README.md`](../src/test/k6/README.md).
+
+### Run a test
+
+```bash
+# Smoke — full end-to-end happy path, 1 VU × 1 iteration (~10 s)
+k6 run src/test/k6/tests/smoke.js
+
+# Load — realistic concurrent usage, 0 → 20 VUs (~2 min)
+k6 run src/test/k6/tests/load.js
+
+# Stress — find the saturation point, 0 → 100 VUs (~4 min)
+k6 run src/test/k6/tests/stress.js
+
+# Spike — burst recovery, 1 → 100 → 1 VUs (~1 min)
+k6 run src/test/k6/tests/spike.js
+```
+
+### Point at a different environment
+
+```bash
+BASE_URL=http://staging.example.com:8080 k6 run src/test/k6/tests/smoke.js
+```
+
+### Thresholds
+
+| Metric | Smoke | Load | Stress | Spike |
+|---|---|---|---|---|
+| `http_req_duration` p(95) | < 2 000 ms | < 500 ms | < 2 000 ms | — |
+| `http_req_duration` p(99) | — | < 1 000 ms | — | — |
+| `http_req_failed` | = 0 % | < 1 % | < 5 % | < 10 % |
+| `checks` | = 100 % | > 99 % | > 95 % | > 90 % |
+
+A threshold breach causes k6 to exit with a non-zero exit code, which fails CI steps that gate on it.
+
+See [`src/test/k6/README.md`](../src/test/k6/README.md) for full details and reporting options.
 
 ## How to Add a New Feature
 
