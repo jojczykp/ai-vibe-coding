@@ -6,4 +6,4 @@
 
 | Project | Description |
 |---|---|
-| [smart-task-manager-backend](smart-task-manager-backend/) | Production-ready Kotlin/Ktor REST API with AI-driven task prioritization |
+| [smart-task-manager-backend](smart-task-manager-backend/README.md) | Production-ready Kotlin/Ktor REST API with AI-driven task prioritization |
