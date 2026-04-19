@@ -51,6 +51,8 @@ Migrations live in `src/main/resources/db/migration/`.
 
 ## Running the Application
 
+**Option A — Gradle (recommended during development)**
+
 ```bash
 export $(grep -v '^#' .env | xargs)
 ./gradlew run
@@ -58,11 +60,23 @@ export $(grep -v '^#' .env | xargs)
 
 The server starts on `http://localhost:8080` by default. To use a different port, set `PORT` in `.env`.
 
-To run with hot reload during development:
+For hot reload during development:
 
 ```bash
 ./gradlew run -t
 ```
+
+**Option B — Docker Compose (PostgreSQL + app together)**
+
+```bash
+cp .env.example .env          # fill in JWT_SECRET, AI_API_KEY
+docker compose up --build -d  # builds the image, starts db + app
+docker compose logs -f app    # follow logs
+docker compose down           # stop and remove containers
+```
+
+`docker-compose.yml` is at the project root. The `DB_URL` is wired automatically to the `db` service —
+no manual configuration needed beyond setting the required secrets in `.env`.
 
 ## Running Tests
 

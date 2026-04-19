@@ -14,6 +14,7 @@ score and rank them by priority.
 
 **Prerequisites:** Docker, JDK 25
 
+**Option A — Gradle**
 ```bash
 # 1. Start PostgreSQL
 docker run -d --name smart-tasks-db \
@@ -25,6 +26,12 @@ docker run -d --name smart-tasks-db \
 
 # 2. Start the server — migrations run automatically on startup
 ./gradlew run
+```
+
+**Option B — Docker Compose** (builds the image and starts PostgreSQL + app in one step)
+```bash
+cp .env.example .env   # fill in JWT_SECRET and AI_API_KEY
+docker compose up --build -d
 ```
 
 The server starts on `http://localhost:8080`.

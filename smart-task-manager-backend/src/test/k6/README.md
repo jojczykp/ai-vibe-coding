@@ -65,7 +65,7 @@ The tests hit a **running** server.  Start it locally before running any test:
 
 ```bash
 ./gradlew run
-# or via Docker Compose (includes Postgres):
+# or via Docker Compose (builds the image and starts PostgreSQL + app):
 docker compose up --build -d
 ```
 
